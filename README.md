@@ -1,10 +1,10 @@
-﻿# Robot Arm Cell â€” vision-guided pick-and-place with PLC integration
+# Robot Arm Cell — vision-guided pick-and-place with PLC integration
 
 A simulated industrial robot cell built from the control loop up: a **KUKA LBR iiwa 7-DOF arm** in PyBullet driven by my own **computed-torque + PID controller**, **inverse kinematics** (hand-derived for a 2-link arm, Jacobian-based for the 7-DOF arm), an **overhead RGB-D camera** that finds parts with OpenCV, and a **soft-PLC** that runs the cell over **Modbus TCP**, with an **emergency stop** and a **communications watchdog**. There is also a **ROS 2** node that wraps the same arm.
 
 ![demo](docs/demo.gif)
 
-*The PLC orders red â†’ green â†’ blue. The robot locates each part with the overhead camera (inset), picks it with a vacuum gripper and sorts it onto its mat. Partway through the first job the operator presses **E-STOP**: the arm freezes with the part in the gripper. After release and reset, the PLC re-issues the job and the robot resumes.*
+*The PLC orders red → green → blue. The robot locates each part with the overhead camera (inset), picks it with a vacuum gripper and sorts it onto its mat. Partway through the first job the operator presses **E-STOP**: the arm freezes with the part in the gripper. After release and reset, the PLC re-issues the job and the robot resumes.*
 
 | | |
 |---|---|
@@ -13,7 +13,7 @@ A simulated industrial robot cell built from the control loop up: a **KUKA LBR i
 | Vision localisation error | mean **1.1 mm**, max 2.1 mm |
 | Joint tracking error during pick-and-place | peak **1.7 mrad** |
 | Cycle time per part | ~7 s |
-| Automated tests | 36, including an end-to-end PLC â‡„ robot test over TCP and an e-stop at 12 different points of a job |
+| Automated tests | 36, including an end-to-end PLC ⇄ robot test over TCP and an e-stop at 12 different points of a job |
 
 All numbers can be reproduced with `scripts/benchmark.py`, `scripts/pid_step_response.py` and `pytest`.
 
@@ -25,9 +25,9 @@ All numbers can be reproduced with `scripts/benchmark.py`, `scripts/pid_step_res
 flowchart LR
     PLC["Soft-PLC<br/>(scan cycle, sequencer,<br/>E-STOP, heartbeat)"] -- "Modbus TCP<br/>FC03 / FC06 / FC16" --> MB["Modbus server<br/>(written from the spec)"]
     MB --> CELL["Robot cell controller<br/>state machine: IDLE / BUSY /<br/>DONE / FAULT / ESTOP"]
-    CELL --> VIS["Vision<br/>RGB-D â†’ HSV + height mask<br/>â†’ 3-D pick point"]
-    CELL --> PLAN["Motion<br/>IK (DLS, 6-D) â†’<br/>quintic trajectory"]
-    PLAN --> CTRL["Joint control @ 240 Hz<br/>Ï„ = M(q)(qÌˆd + PID) + C + G<br/>+ payload compensation"]
+    CELL --> VIS["Vision<br/>RGB-D → HSV + height mask<br/>→ 3-D pick point"]
+    CELL --> PLAN["Motion<br/>IK (DLS, 6-D) →<br/>quintic trajectory"]
+    PLAN --> CTRL["Joint control @ 240 Hz<br/>τ = M(q)(q̈d + PID) + C + G<br/>+ payload compensation"]
     CTRL --> SIM["PyBullet<br/>KUKA iiwa 7-DOF<br/>(pure torque control)"]
     VIS -. camera .-> SIM
     ROS["ROS 2 node<br/>/joint_states, /arm/*"] --> PLAN
@@ -38,13 +38,13 @@ flowchart LR
 | Module | What it does | Key ideas |
 |---|---|---|
 | `armcell/kinematics.py` | Analytic IK/FK for a 2-link planar arm, Jacobian, manipulability | Law of cosines, elbow-up/down branches, singularities |
-| `armcell/pid.py` | Discrete PID + step-response metrics | Derivative on measurement, D-filter, output clamp, anti-windup, **integral zone**, gain design from Ï‰n/Î¶ |
+| `armcell/pid.py` | Discrete PID + step-response metrics | Derivative on measurement, D-filter, output clamp, anti-windup, **integral zone**, gain design from ωn/ζ |
 | `armcell/trajectory.py` | Quintic joint trajectories | Zero velocity and acceleration at both ends (S-curve-like), velocity-limited timing |
-| `armcell/sim.py` | The arm, controller, IK and gripper | **Computed-torque control**, 6-D **damped-least-squares IK** checked by FK, payload compensation `Ï„ = Jáµ€Â·mÂ·g` (like KUKA `LOAD_DATA`), vacuum gripper, e-stop hold |
-| `armcell/vision.py` | Overhead RGB-D camera â†’ part positions | Back-projection with inverse(PÂ·V), height mask (rejects floor mats and the robot), HSV segmentation, median of top-face points |
+| `armcell/sim.py` | The arm, controller, IK and gripper | **Computed-torque control**, 6-D **damped-least-squares IK** checked by FK, payload compensation `τ = Jᵀ·m·g` (like KUKA `LOAD_DATA`), vacuum gripper, e-stop hold |
+| `armcell/vision.py` | Overhead RGB-D camera → part positions | Back-projection with inverse(P·V), height mask (rejects floor mats and the robot), HSV segmentation, median of top-face points |
 | `armcell/modbus.py` | Modbus TCP server + client | MBAP framing, FC 03/06/16, exception responses; interoperates with `pymodbus` (tested) |
 | `armcell/cell.py` | Robot-side PLC interface | Register map, command/acknowledge handshake with a sequence number, fault codes, PLC heartbeat watchdog |
-| `armcell/plc.py` | Soft-PLC | Read inputs â†’ logic â†’ write outputs scan cycle, recipe sequencer, e-stop/reset/retry, max-retry halt |
+| `armcell/plc.py` | Soft-PLC | Read inputs → logic → write outputs scan cycle, recipe sequencer, e-stop/reset/retry, max-retry halt |
 | `ros2_ws/src/armcell_ros` | ROS 2 (Humble) package | `/joint_states` publisher; `/arm/target_point`, `/arm/pick_color` and `/arm/home` subscribers |
 
 ## Quick start
@@ -71,41 +71,41 @@ python scripts/run_cell.py --record docs/demo.gif   # re-record the GIF
 
 **Use an external PLC or Modbus tool.** Start the robot with `python scripts/run_cell.py --plc external`, then either run `python scripts/plc.py --estop-at 5` in a second terminal, or point any Modbus TCP master (OpenPLC, QModMaster, a real PLC) at port **5020** and use the register map below.
 
-## PLC â‡„ robot interface (holding registers)
+## PLC ⇄ robot interface (holding registers)
 
 | Addr | Direction | Name | Meaning |
 |---|---|---|---|
-| 0 | PLC â†’ robot | `CMD` | 1 = PICK_AND_PLACE, 2 = HOME, 3 = RESET_FAULT |
-| 1 | PLC â†’ robot | `CMD_ARG` | colour: 1 red, 2 green, 3 blue |
-| 2 | PLC â†’ robot | `CMD_SEQ` | incremented by the PLC to start a job (written in the same frame as CMD/ARG) |
-| 3 | PLC â†’ robot | `ESTOP` | 1 = stop: hold position, abort the job, refuse RESET while pressed |
-| 4 | PLC â†’ robot | `PLC_HEARTBEAT` | changes every scan; the robot faults if it stops for more than 1 s |
-| 10 | robot â†’ PLC | `STATE` | 0 IDLE, 1 BUSY, 2 DONE, 3 FAULT, 4 ESTOP |
-| 11 | robot â†’ PLC | `ACK_SEQ` | last accepted `CMD_SEQ` |
-| 12 | robot â†’ PLC | `PARTS_DONE` | counter |
-| 13 | robot â†’ PLC | `FAULT_CODE` | 1 bad command, 2 part not found, 3 motion fault, 4 PLC heartbeat lost, 9 e-stop |
-| 14â€“16 | robot â†’ PLC | `TCP_X/Y/Z_MM` | tool position, signed int16 |
-| 17 | robot â†’ PLC | `LAST_CYCLE_MS` | |
-| 18 | robot â†’ PLC | `ROBOT_HEARTBEAT` | |
+| 0 | PLC → robot | `CMD` | 1 = PICK_AND_PLACE, 2 = HOME, 3 = RESET_FAULT |
+| 1 | PLC → robot | `CMD_ARG` | colour: 1 red, 2 green, 3 blue |
+| 2 | PLC → robot | `CMD_SEQ` | incremented by the PLC to start a job (written in the same frame as CMD/ARG) |
+| 3 | PLC → robot | `ESTOP` | 1 = stop: hold position, abort the job, refuse RESET while pressed |
+| 4 | PLC → robot | `PLC_HEARTBEAT` | changes every scan; the robot faults if it stops for more than 1 s |
+| 10 | robot → PLC | `STATE` | 0 IDLE, 1 BUSY, 2 DONE, 3 FAULT, 4 ESTOP |
+| 11 | robot → PLC | `ACK_SEQ` | last accepted `CMD_SEQ` |
+| 12 | robot → PLC | `PARTS_DONE` | counter |
+| 13 | robot → PLC | `FAULT_CODE` | 1 bad command, 2 part not found, 3 motion fault, 4 PLC heartbeat lost, 9 e-stop |
+| 14–16 | robot → PLC | `TCP_X/Y/Z_MM` | tool position, signed int16 |
+| 17 | robot → PLC | `LAST_CYCLE_MS` | |
+| 18 | robot → PLC | `ROBOT_HEARTBEAT` | |
 
 ## Control design
 
 All 7 joints run **computed-torque control** at 240 Hz:
 
 ```
-v = qÌˆ_d + PID(q_d âˆ’ q, qÌ‡_d âˆ’ qÌ‡)            (per joint, acceleration units)
-Ï„ = M(q)Â·v + C(q, qÌ‡)Â·qÌ‡ + G(q) + J_cáµ€Â·mÂ·g    (inverse dynamics + payload)
+v = q̈_d + PID(q_d − q, q̇_d − q̇)            (per joint, acceleration units)
+τ = M(q)·v + C(q, q̇)·q̇ + G(q) + J_cᵀ·m·g    (inverse dynamics + payload)
 ```
 
-The inverse dynamics cancel gravity, Coriolis effects and coupling between the joints, so every joint behaves like a unit inertia. One set of gains then works for the whole arm: `kp = Ï‰nÂ²`, `kd = 2Î¶Ï‰n`, `ki = kpÂ·Ï‰n/8`, with Ï‰n = 30 rad/s and Î¶ = 1. The integrator only runs within 0.02 rad of the setpoint (the **integral zone**).
+The inverse dynamics cancel gravity, Coriolis effects and coupling between the joints, so every joint behaves like a unit inertia. One set of gains then works for the whole arm: `kp = ωn²`, `kd = 2ζωn`, `ki = kp·ωn/8`, with ωn = 30 rad/s and ζ = 1. The integrator only runs within 0.02 rad of the setpoint (the **integral zone**).
 
 ![PID step response](docs/pid_step_response.png)
 
-| Controller | Overshoot | Rise time | Settling (Â±2 %) | Steady-state error |
+| Controller | Overshoot | Rise time | Settling (±2 %) | Steady-state error |
 |---|---|---|---|---|
-| PD | 1.1 % | 108 ms | 175 ms | âˆ’4.32 mrad (sags under the payload) |
-| PID, no integral zone | 20.0 % | 79 ms | 708 ms | âˆ’0.12 mrad (integrator windup) |
-| PID, Î¶ = 0.4 | 24.7 % | 54 ms | 388 ms | +0.12 mrad |
+| PD | 1.1 % | 108 ms | 175 ms | −4.32 mrad (sags under the payload) |
+| PID, no integral zone | 20.0 % | 79 ms | 708 ms | −0.12 mrad (integrator windup) |
+| PID, ζ = 0.4 | 24.7 % | 54 ms | 388 ms | +0.12 mrad |
 | **PID + integral zone (final)** | **0.6 %** | 112 ms | **188 ms** | **0.00 mrad** |
 
 *0.4 rad step on joint 2 carrying a 2 kg payload that the controller is not told about.*
@@ -114,14 +114,14 @@ The inverse dynamics cancel gravity, Coriolis effects and coupling between the j
 
 ## Inverse kinematics
 
-* **2-link arm, derived by hand** (`kinematics.py`): law of cosines, both elbow branches, an analytic Jacobian checked against finite differences, and the singularity where `det J = l1Â·l2Â·sin q2` goes to 0. FK(IK(x)) is within 2Â·10â»Â¹â¶ m.
-* **7-DOF iiwa** (`sim.py`): PyBullet's solver gives a starting guess biased toward a rest pose. My own **6-D damped-least-squares** iterations refine it (`dq = Jáµ€(JJáµ€ + Î»Â²I)â»Â¹e`, position plus orientation error), then FK checks the result. Unreachable targets raise a fault instead of moving the arm somewhere wrong.
+* **2-link arm, derived by hand** (`kinematics.py`): law of cosines, both elbow branches, an analytic Jacobian checked against finite differences, and the singularity where `det J = l1·l2·sin q2` goes to 0. FK(IK(x)) is within 2·10⁻¹⁶ m.
+* **7-DOF iiwa** (`sim.py`): PyBullet's solver gives a starting guess biased toward a rest pose. My own **6-D damped-least-squares** iterations refine it (`dq = Jᵀ(JJᵀ + λ²I)⁻¹e`, position plus orientation error), then FK checks the result. Unreachable targets raise a fault instead of moving the arm somewhere wrong.
 
 ![planar IK](docs/planar_ik.png)
 
 ## Lessons learned (bugs I hit and how I fixed them)
 
-1. **The wrist went unstable under torque control.** The URDF gives every joint 0.5 NÂ·mÂ·s/rad of damping, and PyBullet applies it explicitly. On joint 7, whose inertia is only 0.0006 kgÂ·mÂ², `bÂ·dt/J â‰ˆ 3.5` makes the 240 Hz integration diverge. I set it to 0 and let the controller provide the damping.
+1. **The wrist went unstable under torque control.** The URDF gives every joint 0.5 N·m·s/rad of damping, and PyBullet applies it explicitly. On joint 7, whose inertia is only 0.0006 kg·m², `b·dt/J ≈ 3.5` makes the 240 Hz integration diverge. I set it to 0 and let the controller provide the damping.
 2. **Independent PID per joint did not work.** Joints 1 and 3 are nearly coaxial in the home pose, so their combined twist mode has very little inertia, and gains strong enough for joint 1 made that mode oscillate. I switched to **computed-torque control**, so every joint uses the same gains.
 3. **Parts hung about 2 cm below the gripper.** PyBullet expresses constraint frames in the link's centre-of-mass frame, not the link frame. I was using the link frame.
 4. **The integrator caused 20 % overshoot** by winding up during large moves. Fixed with an integral zone (see the table above).
@@ -162,4 +162,4 @@ ros2_ws/            ROS 2 Humble package armcell_ros
 docs/               figures, GIF, benchmark results
 ```
 
-MIT License Â· Minal Shinde
+MIT License · Minal Shinde
